@@ -19,6 +19,7 @@ library(tidyverse)
 library(fuzzyjoin)
 library(arrow)
 library(kableExtra)
+extrafont::loadfonts()
 ```
 
 ## Sample Construction
@@ -241,26 +242,45 @@ fs.qc <- fs.qc %>% mutate(euler = (fs.qc$lh_euler + fs.qc$rh_euler)/2)
 ``` 
 
 ```{r}
-var.test(fs.qc$euler ~ fs.qc$MP2RAGE_QC_passfail)
+fs.qc.fail <- fs.qc %>% filter(MP2RAGE_QC_passfail == 0) #41 scans that failed visual QC yet have euler data (3 additional scans failed QC but don't have euler due to failed freesurfer runs)
+fs.qc.fail$QC <- "Fail"
+
+fs.qc.include <- left_join(participants.final, fs.qc) #final list of 215 included scans
+fs.qc.include$QC <- "Pass"
 ```
 
 ```{r}
-t.test(fs.qc$euler ~ fs.qc$MP2RAGE_QC_passfail, vaq.equal = F)
+var.test(fs.qc.fail$euler, fs.qc.include$euler)
+```
+
+```{r}
+t.test(fs.qc.fail$euler, fs.qc.include$euler, vaq.equal = F)
 ```
 
 ```{r}
 #The higher the Euler number, the higher the data quality for FreeSurfer cortical reconstruction
-ggplot(fs.qc, aes(x = as.factor(MP2RAGE_QC_passfail), y = euler, color = as.factor(MP2RAGE_QC_passfail))) +
-  geom_point(position = position_jitter(width= 0.3)) +
-  geom_boxplot(fill = alpha(0.5)) +
+fs.qc.plot <- rbind((fs.qc.fail %>% select(subject_id, session_id, euler, QC)), (fs.qc.include %>% select(subject_id, session_id, euler, QC)))
+fs.qc.plot$QC <- factor(fs.qc.plot$QC, ordered = T, levels = c("Pass", "Fail"))
+
+ggplot(fs.qc.plot, aes(x = QC, y = euler, color = QC)) +
+  geom_point(size = 0.65, position = position_jitter(width= 0.4)) +
+  geom_boxplot(fill = alpha(0.5), color = "black", outliers = FALSE) +
   theme_classic() +
-  theme(legend.position = "none") +
-  xlab("  Fail                                                                Pass") +
-  scale_color_manual(values = c("#a83260", "#9166ad"))
-```
-```{r}
-#Percentage of euler numbers for the excluded scans that are less than the mean euler of the included scans
-sum(fs.qc %>% filter(MP2RAGE_QC_passfail == 0) %>% select(euler) < (fs.qc %>% filter(MP2RAGE_QC_passfail == 1) %>% select(euler) %>% colMeans())) / nrow(fs.qc %>% filter(MP2RAGE_QC_passfail == 0))
+  xlab("\n") +
+  ylab("Euler number\n") +
+  scale_color_manual(values = c("#6b1c80", "#666666")) +
+  scale_y_continuous(breaks = c(-300, -250, -200, -150, -100, -50, 0), limits = c(-310, 0)) +
+  theme(
+  legend.position = "none",
+  axis.text.x = element_text(size = 7, family = "Arial", color = c("black")),
+  axis.text.y = element_text(size = 6, family = "Arial", color = c("black")),
+  axis.title.x = element_blank(),
+  axis.title.y = element_text(size = 7, family ="Arial", color = c("black")),
+  axis.line = element_line(linewidth = .2), 
+  axis.ticks.x = element_line(linewidth = .2),
+  axis.ticks.y = element_line(linewidth = .2)) 
+
+ggsave("/Users/valeriesydnor/Documents/ResearchProjects/CorticalMyelin_PlasticityDevelopment/Publications/Publication_Images/Figure1_supplementary/Euler_passfail_comparison.pdf", device = "pdf", dpi = 500, width = 2, height = 2.2)
 ```
 
 ## Save Sample Demographics 
